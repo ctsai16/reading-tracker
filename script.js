@@ -246,10 +246,27 @@ function updateGenreFilter(){
   sel.value = current;
 }
 
-function authorLastName(author){
-  const parts = (author || '').trim().split(/\s+/).filter(Boolean);
-  return parts.length ? parts[parts.length - 1] : '';
+const NAME_SUFFIXES = new Set(['jr', 'sr', 'ii', 'iii', 'iv', 'v', 'phd', 'md']);
+const SURNAME_PARTICLES = new Set(['da', 'das', 'de', 'del', 'della', 'den', 'der', 'di', 'do', 'dos', 'du', 'la', 'le', 'st', 'van', 'von']);
+
+// Splits an author name into { last, given }, keeping surname particles
+// ("Le Guin", "van der Berg") and ignoring suffixes ("Jr.", "III").
+function splitAuthorName(author){
+  const parts = (author || '').trim().replace(/,/g, ' ').split(/\s+/).filter(Boolean);
+  const norm = p => p.toLowerCase().replace(/\./g, '');
+  while (parts.length > 1 && NAME_SUFFIXES.has(norm(parts[parts.length - 1]))) parts.pop();
+  if (!parts.length) return { last: '', given: '' };
+  let start = parts.length - 1;
+  // Never treat the first word as a particle, so a given name like "Le" stays a given name.
+  while (start > 1 && SURNAME_PARTICLES.has(norm(parts[start - 1]))) start--;
+  return { last: parts.slice(start).join(' '), given: parts.slice(0, start).join(' ') };
 }
+
+function authorLastName(author){
+  return splitAuthorName(author).last;
+}
+
+const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
 function daysBetweenInclusive(startStr, endStr){
   const start = new Date(startStr + 'T00:00:00');
@@ -267,9 +284,15 @@ function matchesFilter(b){
 
 function sortList(list){
   const out = list.slice();
-  const byAuthorLast = (a,b) => authorLastName(a.author).localeCompare(authorLastName(b.author));
+  // Author last name, then given names, then title.
+  const byAuthorLast = (a,b) => {
+    const na = splitAuthorName(a.author), nb = splitAuthorName(b.author);
+    return nameCollator.compare(na.last, nb.last)
+      || nameCollator.compare(na.given, nb.given)
+      || nameCollator.compare(a.title||'', b.title||'');
+  };
   if (currentFilter.sort === 'title'){
-    out.sort((a,b) => (a.title||'').localeCompare(b.title||'') || byAuthorLast(a,b));
+    out.sort((a,b) => nameCollator.compare(a.title||'', b.title||'') || byAuthorLast(a,b));
   } else if (currentFilter.sort === 'rating'){
     out.sort((a,b) => ((b.rating||0) - (a.rating||0)) || byAuthorLast(a,b));
   } else if (currentFilter.sort === 'recent'){
