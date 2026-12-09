@@ -673,7 +673,6 @@ function openDetail(id){
               '<span>of '+b.pages+' pages</span>' +
             '</div>' +
             '<button class="progress-save-btn" id="saveProgressBtn">Save progress</button>' +
-            '<button class="finished-btn" id="finishedBtn">🎉 I finished this book!</button>' +
           '</div>' +
         '</div>';
     } else {
@@ -685,7 +684,7 @@ function openDetail(id){
   if (b.status === 'tbr'){
     transitionButtons = '<button id="startReadingBtn" class="btn-lav" style="background:var(--lav);">Start Reading</button><button id="finishBtn" style="background:var(--grass);">Mark as Finished</button>';
   } else if (b.status === 'reading'){
-    transitionButtons = '<button id="moveToTbrBtn" class="btn-lav" style="background:var(--lav);">Move to TBR</button><button id="dnfBtn" style="background:var(--tangerine);">Did Not Finish</button>';
+    transitionButtons = '<button id="moveToTbrBtn" class="btn-lav" style="background:var(--lav);">Move to TBR</button><button id="finishBtn" style="background:var(--grass);">Mark as Finished</button><button id="dnfBtn" style="background:var(--tangerine);">Did Not Finish</button>';
   } else if (b.status === 'dnf'){
     transitionButtons = '<button id="retryBtn" class="btn-lav" style="background:var(--lav);">Want to Try Reading Again</button>';
   } else if (b.status === 'completed'){
@@ -787,8 +786,6 @@ function openDetail(id){
   });
   const saveProgressBtn = document.getElementById('saveProgressBtn');
   if (saveProgressBtn) saveProgressBtn.onclick = () => saveProgress(b.id);
-  const finishedFromProgressBtn = document.getElementById('finishedBtn');
-  if (finishedFromProgressBtn) finishedFromProgressBtn.onclick = () => finishFromProgress(b.id);
   document.querySelectorAll('.progress-summary-item').forEach(row => {
     row.addEventListener('click', () => {
       const list = row.querySelector('.progress-detail-list');
@@ -869,30 +866,15 @@ async function saveProgress(id){
   history.push({ status: 'progress', page, date, label: 'Updated to page ' + page });
   books[idx] = Object.assign({}, books[idx], { currentPage: page, history: history });
 
+  await saveBooks();
+  render();
+
+  // Reaching the last page goes through the same rating, spice and review form as Mark as Finished.
   if (pages && page >= pages){
-    await finishFromProgress(id);
+    markAsFinished(id);
     return;
   }
 
-  await saveBooks();
-  render();
-  openDetail(id);
-}
-
-async function finishFromProgress(id){
-  const idx = books.findIndex(x => x.id === id);
-  if (idx === -1) return;
-  const dateFinished = new Date().toISOString().slice(0, 10);
-  const history = (books[idx].history ? books[idx].history.slice() : []);
-  history.push({ status: 'completed', date: dateFinished });
-  books[idx] = Object.assign({}, books[idx], { status: 'completed', dateFinished: dateFinished, history: history });
-  await saveBooks();
-  if (currentLibrary !== 'completed'){
-    currentLibrary = 'completed';
-    updateToggleActiveStates();
-    updateAddButtonLabel();
-  }
-  render();
   openDetail(id);
 }
 
@@ -1257,8 +1239,9 @@ function renderForm(existing, forceStatus, prefill){
   const formStatus = forceStatus || (existing ? (existing.status || 'completed') : 'tbr');
   const addShelf = formStatus;
   const justMoved = !!forceStatus && existing && existing.status !== forceStatus;
-  const isMinimalTransition = justMoved && (formStatus === 'dnf' || (formStatus === 'completed' && existing.status !== 'reading'));
-  const isMediumTransition = justMoved && formStatus === 'completed' && existing.status === 'reading';
+  // Finishing a book always asks for rating, spice and review, whichever shelf it comes from.
+  const isMinimalTransition = justMoved && formStatus === 'dnf';
+  const isMediumTransition = justMoved && formStatus === 'completed';
   const isReadingTransition = justMoved && formStatus === 'reading';
   const meta = isMinimalTransition ? Object.assign({}, STATUS_META[formStatus], { showRating:false, showDate:false, showSpice:false })
     : isMediumTransition ? Object.assign({}, STATUS_META[formStatus], { showDate:false })
