@@ -3,7 +3,7 @@ let currentFilter = { search: '', genre: '', sort: 'authorLast' };
 let currentLibrary = 'completed';
 let editingId = null;
 let viewMode = 'summary';
-let summaryState = { funFactText: null, shelfPicks: {} };
+let summaryState = { funFactText: null };
 
 const STATUS_META = {
   tbr: {
@@ -413,13 +413,20 @@ function render(){
   });
 }
 
-function pickRandom(arr, n){
-  const copy = arr.slice();
-  for (let i = copy.length - 1; i > 0; i--){
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
-  }
-  return copy.slice(0, n);
+// The date a book arrived on its current shelf: the latest history entry for that shelf,
+// falling back to the matching date field for books without one.
+const SHELF_DATE_FIELD = { tbr: 'dateAdded', reading: 'dateStarted', completed: 'dateFinished', dnf: 'dateFinished' };
+function dateOnShelf(b, status){
+  const entries = (b.history || []).filter(h => h.status === status);
+  if (entries.length) return entries[entries.length - 1].date || '';
+  return b[SHELF_DATE_FIELD[status]] || b.dateAdded || '';
+}
+
+// Newest arrivals first; on the same day, the book added to the library later comes first.
+function mostRecentOnShelf(shelfBooks, status, n){
+  return shelfBooks.slice()
+    .sort((a, b) => dateOnShelf(b, status).localeCompare(dateOnShelf(a, status)) || (b.id || 0) - (a.id || 0))
+    .slice(0, n);
 }
 
 function computeCompletedStats(){
@@ -575,15 +582,7 @@ function renderSummary(){
     const shelfBooks = books.filter(b => b.status === status);
     if (!spinesEl || !shelfBooks.length) return;
 
-    const wantCount = Math.min(5, shelfBooks.length);
-    let ids = summaryState.shelfPicks[status] || [];
-    let picked = ids.map(id => shelfBooks.find(b => b.id === id)).filter(Boolean);
-    if (picked.length < wantCount){
-      const usedIds = new Set(picked.map(b => b.id));
-      const remaining = shelfBooks.filter(b => !usedIds.has(b.id));
-      picked = picked.concat(pickRandom(remaining, wantCount - picked.length));
-    }
-    summaryState.shelfPicks[status] = picked.map(b => b.id);
+    const picked = mostRecentOnShelf(shelfBooks, status, 5);
 
     const availWidth = Math.max(150, spinesEl.clientWidth);
     const rows = packRows(picked, availWidth);
@@ -1658,7 +1657,7 @@ function switchLibrary(status){
   if (status === 'summary'){
     if (viewMode === 'summary') return;
     viewMode = 'summary';
-    summaryState = { funFactText: null, shelfPicks: {} };
+    summaryState = { funFactText: null };
     updateToggleActiveStates();
     render();
     return;
