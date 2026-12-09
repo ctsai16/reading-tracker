@@ -8,3 +8,6 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Claude Code personal settings (per computer)
+.claude/settings.local.json
